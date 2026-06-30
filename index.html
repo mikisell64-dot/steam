@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Super Mario Bros</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        body {
+            margin: 0;
+            padding: 0;
+            background: #0b0e12;
+            color: white;
+            font-family: 'Press Start 2P', cursive;
+            text-align: center;
+            overflow: hidden;
+        }
+
+        header {
+            background: linear-gradient(#1b2838, #0f1724);
+            padding: 15px;
+            border-bottom: 5px solid #66c0f4;
+        }
+
+        h1 {
+            color: #ffd700;
+            text-shadow: 4px 4px 0 #000;
+            margin: 0;
+            font-size: 32px;
+        }
+
+        .game-container {
+            position: relative;
+            display: inline-block;
+            margin-top: 20px;
+        }
+
+        canvas {
+            border: 8px solid #66c0f4;
+            box-shadow: 0 0 40px rgba(102, 192, 244, 0.8);
+            image-rendering: pixelated;
+            background: #5C94FC;
+        }
+
+        .info {
+            position: absolute;
+            top: 15px;
+            left: 15px;
+            background: rgba(0,0,0,0.75);
+            padding: 10px 15px;
+            border: 3px solid #ffd700;
+            font-size: 14px;
+            z-index: 10;
+        }
+
+        .controls {
+            margin-top: 15px;
+            font-size: 13px;
+            color: #aaa;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>SUPER MARIO BROS</h1>
+    </header>
+
+    <div class="game-container">
+        <div class="info" id="score">PUNTOS: 000000</div>
+        <canvas id="game" width="850" height="450"></canvas>
+    </div>
+
+    <div class="controls">
+        ← → : Mover | ESPACIO : Saltar | ¡Llega al final!
+    </div>
+
+    <script>
+        const canvas = document.getElementById("game");
+        const ctx = canvas.getContext("2d");
+        const scoreElement = document.getElementById("score");
+
+        let score = 0;
+        let gravity = 0.85;
+        let keys = {};
+
+        // Mario
+        let mario = {
+            x: 80,
+            y: 300,
+            width: 38,
+            height: 52,
+            speed: 5.5,
+            velY: 0,
+            jumping: false,
+            frame: 0
+        };
+
+        // Plataformas
+        let platforms = [
+            {x: 0,   y: 400, width: 850, height: 50},   // suelo
+            {x: 180, y: 320, width: 140, height: 20},
+            {x: 380, y: 250, width: 110, height: 20},
+            {x: 580, y: 180, width: 130, height: 20},
+            {x: 750, y: 290, width: 100, height: 20},
+            {x: 100, y: 200, width: 90,  height: 20}
+        ];
+
+        // Monedas
+        let coins = [
+            {x: 230, y: 260, collected: false},
+            {x: 420, y: 190, collected: false},
+            {x: 620, y: 120, collected: false},
+            {x: 780, y: 230, collected: false},
+            {x: 150, y: 140, collected: false}
+        ];
+
+        // Goomba
+        let goomba = {
+            x: 620,
+            y: 350,
+            width: 38,
+            height: 38,
+            speed: -2.2,
+            alive: true
+        };
+
+        let gameWon = false;
+
+        function drawBackground() {
+            ctx.fillStyle = "#5C94FC";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Césped
+            ctx.fillStyle = "#0B5E0B";
+            ctx.fillRect(0, 390, canvas.width, 60);
+        }
+
+        function drawMario() {
+            const x = mario.x, y = mario.y;
+
+            // Zapatos
+            ctx.fillStyle = "#000";
+            ctx.fillRect(x+8, y+42, 12, 10);
+            ctx.fillRect(x+22, y+42, 12, 10);
+
+            // Overol
+            ctx.fillStyle = "#0000A5";
+            ctx.fillRect(x+6, y+25, 28, 20);
+
+            // Camisa
+            ctx.fillStyle = "#E4000F";
+            ctx.fillRect(x+8, y+18, 24, 12);
+
+            // Cara
+            ctx.fillStyle = "#FFDBB4";
+            ctx.fillRect(x+12, y+10, 18, 18);
+
+            // Gorra
+            ctx.fillStyle = "#E4000F";
+            ctx.fillRect(x+8, y+8, 24, 10);
+            ctx.fillRect(x+6, y+5, 28, 8);
+
+            // Bigote
+            ctx.fillStyle = "#000";
+            ctx.fillRect(x+13, y+22, 14, 4);
+
+            // Ojo
+            ctx.fillStyle = "#000";
+            ctx.fillRect(x+20, y+14, 6, 6);
+        }
+
+        function drawPlatforms() {
+            ctx.fillStyle = "#8B4513";
+            platforms.forEach(p => {
+                ctx.fillRect(p.x, p.y, p.width, p.height);
+                ctx.fillStyle = "#00CC00";
+                ctx.fillRect(p.x, p.y, p.width, 8);
+                ctx.fillStyle = "#8B4513";
+            });
+        }
+
+        function drawCoins() {
+            coins.forEach(coin => {
+                if (!coin.collected) {
+                    ctx.fillStyle = "#FFD700";
+                    ctx.fillRect(coin.x, coin.y, 28, 28);
+                    ctx.fillStyle = "#FFAA00";
+                    ctx.fillRect(coin.x+6, coin.y+6, 16, 16);
+                    ctx.fillStyle = "#FFD700";
+                    ctx.fillRect(coin.x+10, coin.y+10, 8, 8);
+                }
+            });
+        }
+
+        function drawGoomba() {
+            if (!goomba.alive) return;
+            ctx.fillStyle = "#8B4513";
+            ctx.fillRect(goomba.x, goomba.y, goomba.width, goomba.height);
+            
+            ctx.fillStyle = "#000";
+            ctx.fillRect(goomba.x + 8, goomba.y + 12, 8, 8);
+            ctx.fillRect(goomba.x + 24, goomba.y + 12, 8, 8);
+            
+            ctx.fillStyle = "#FFF";
+            ctx.fillRect(goomba.x + 10, goomba.y + 14, 3, 3);
+            ctx.fillRect(goomba.x + 26, goomba.y + 14, 3, 3);
+        }
+
+        function update() {
+            if (gameWon) return;
+
+            // Movimiento
+            if (keys["ArrowLeft"] || keys["a"] || keys["A"]) mario.x -= mario.speed;
+            if (keys["ArrowRight"] || keys["d"] || keys["D"]) mario.x += mario.speed;
+
+            // Salto
+            if ((keys[" "] || keys["Space"]) && !mario.jumping) {
+                mario.velY = -17;
+                mario.jumping = true;
+            }
+
+            // Gravedad
+            mario.velY += gravity;
+            mario.y += mario.velY;
+
+            // Colisión plataformas
+            mario.jumping = true;
+            for (let p of platforms) {
+                if (
+                    mario.x < p.x + p.width &&
+                    mario.x + mario.width > p.x &&
+                    mario.y < p.y + p.height &&
+                    mario.y + mario.height > p.y
+                ) {
+                    if (mario.velY > 0) { // cayendo
+                        mario.y = p.y - mario.height;
+                        mario.velY = 0;
+                        mario.jumping = false;
+                    }
+                }
+            }
+
+            // Monedas
+            coins.forEach(coin => {
+                if (!coin.collected &&
+                    mario.x < coin.x + 28 && mario.x + mario.width > coin.x &&
+                    mario.y < coin.y + 28 && mario.y + mario.height > coin.y) {
+                    coin.collected = true;
+                    score += 100;
+                }
+            });
+
+            // Goomba
+            if (goomba.alive) {
+                goomba.x += goomba.speed;
+                if (goomba.x < 400 || goomba.x > 750) goomba.speed *= -1;
+
+                // Colisión con Goomba
+                if (
+                    mario.x < goomba.x + goomba.width &&
+                    mario.x + mario.width > goomba.x &&
+                    mario.y < goomba.y + goomba.height &&
+                    mario.y + mario.height > goomba.y
+                ) {
+                    if (mario.velY > 5 && mario.y < goomba.y) {
+                        goomba.alive = false;
+                        score += 300;
+                        mario.velY = -14;
+                    } else {
+                        alert("¡Game Over! Puntos: " + score);
+                        resetGame();
+                    }
+                }
+            }
+
+            // Ganar el nivel
+            if (mario.x > 780) {
+                gameWon = true;
+                setTimeout(() => {
+                    alert("¡Nivel Completado! 🎉\nPuntos: " + score);
+                    resetGame();
+                }, 300);
+            }
+
+            // Límites
+            if (mario.x < 0) mario.x = 0;
+            if (mario.x > canvas.width - mario.width) mario.x = canvas.width - mario.width;
+            if (mario.y > canvas.height) {
+                alert("¡Caíste! Puntos: " + score);
+                resetGame();
+            }
+
+            scoreElement.textContent = `PUNTOS: ${score.toString().padStart(6, '0')}`;
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawBackground();
+            drawPlatforms();
+            drawCoins();
+            drawGoomba();
+            drawMario();
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function resetGame() {
+            score = 0;
+            mario.x = 80;
+            mario.y = 300;
+            mario.velY = 0;
+            gameWon = false;
+            coins.forEach(c => c.collected = false);
+            goomba.alive = true;
+            goomba.x = 620;
+        }
+
+        // Controles
+        window.addEventListener("keydown", e => keys[e.key] = true);
+        window.addEventListener("keyup", e => keys[e.key] = false);
+
+        // Iniciar
+        resetGame();
+        gameLoop();
+    </script>
+</body>
+</html>

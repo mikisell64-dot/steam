@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pin Pon - Steam</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        body {
+            margin: 0;
+            padding: 0;
+            background: #171a21;
+            color: #c6d4df;
+            font-family: 'Press Start 2P', cursive;
+            text-align: center;
+            overflow: hidden;
+        }
+
+        header {
+            background: linear-gradient(#1b2838, #0f1724);
+            padding: 20px;
+            border-bottom: 5px solid #66c0f4;
+        }
+
+        h1 {
+            color: #66c0f4;
+            text-shadow: 3px 3px 0 #000;
+            margin: 0;
+            font-size: 32px;
+        }
+
+        .game-container {
+            position: relative;
+            display: inline-block;
+            margin: 30px auto;
+            box-shadow: 0 0 40px rgba(102, 192, 244, 0.7);
+        }
+
+        canvas {
+            border: 8px solid #66c0f4;
+            background: #0b0e12;
+            image-rendering: pixelated;
+        }
+
+        .score-board {
+            position: absolute;
+            top: 25px;
+            left: 0;
+            right: 0;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 100px;
+            font-size: 36px;
+            color: #ffd700;
+            text-shadow: 4px 4px 0 #000;
+            z-index: 10;
+            pointer-events: none;
+        }
+
+        .message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 24px;
+            color: #66c0f4;
+            text-shadow: 0 0 15px #66c0f4;
+            z-index: 20;
+            pointer-events: none;
+            display: none;
+        }
+
+        .controls {
+            margin-top: 15px;
+            font-size: 14px;
+            color: #8a9ba8;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>PIN PON</h1>
+    </header>
+
+    <div class="game-container">
+        <canvas id="game" width="900" height="500"></canvas>
+        
+        <div class="score-board">
+            <div id="playerScore">0</div>
+            <div id="aiScore">0</div>
+        </div>
+
+        <div id="message" class="message">PRESIONA ESPACIO PARA EMPEZAR</div>
+    </div>
+
+    <div class="controls">
+        ↑ ↓ o W S : Mover paleta • Primer jugador en 5 puntos gana
+    </div>
+
+    <script>
+        const canvas = document.getElementById("game");
+        const ctx = canvas.getContext("2d");
+        const playerScoreEl = document.getElementById("playerScore");
+        const aiScoreEl = document.getElementById("aiScore");
+        const messageEl = document.getElementById("message");
+
+        let playerScore = 0;
+        let aiScore = 0;
+        let gameRunning = false;
+
+        const paddleHeight = 110;
+        const paddleWidth = 16;
+
+        let player = { x: 40, y: canvas.height/2 - paddleHeight/2, width: paddleWidth, height: paddleHeight, speed: 10 };
+        let ai = { x: canvas.width - 40 - paddleWidth, y: canvas.height/2 - paddleHeight/2, width: paddleWidth, height: paddleHeight, speed: 7 };
+
+        let ball = { x: canvas.width/2, y: canvas.height/2, radius: 13, speedX: 7, speedY: 4 };
+
+        let keys = {};
+
+        // Sonido simple
+        function playSound(freq, duration) {
+            const audio = new AudioContext();
+            const oscillator = audio.createOscillator();
+            const gain = audio.createGain();
+            oscillator.connect(gain);
+            gain.connect(audio.destination);
+            oscillator.frequency.value = freq;
+            oscillator.type = 'square';
+            gain.gain.value = 0.1;
+            oscillator.start();
+            setTimeout(() => oscillator.stop(), duration);
+        }
+
+        function draw() {
+            ctx.fillStyle = "#0b0e12";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Línea central
+            ctx.strokeStyle = "#66c0f4";
+            ctx.lineWidth = 6;
+            ctx.setLineDash([15, 15]);
+            ctx.beginPath();
+            ctx.moveTo(canvas.width/2, 0);
+            ctx.lineTo(canvas.width/2, canvas.height);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Paletas
+            ctx.fillStyle = "#66c0f4";
+            ctx.fillRect(player.x, player.y, player.width, player.height);
+            ctx.fillRect(ai.x, ai.y, ai.width, ai.height);
+
+            // Pelota
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function update() {
+            if (!gameRunning) return;
+
+            // Movimiento del jugador
+            if (keys["ArrowUp"] || keys["w"] || keys["W"]) player.y -= player.speed;
+            if (keys["ArrowDown"] || keys["s"] || keys["S"]) player.y += player.speed;
+
+            // Limitar jugador
+            if (player.y < 0) player.y = 0;
+            if (player.y + player.height > canvas.height) player.y = canvas.height - player.height;
+
+            // IA (mejorada)
+            const aiTarget = ball.y - ai.height / 2;
+            if (ai.y < aiTarget) ai.y += ai.speed;
+            if (ai.y > aiTarget) ai.y -= ai.speed;
+
+            if (ai.y < 0) ai.y = 0;
+            if (ai.y + ai.height > canvas.height) ai.y = canvas.height - ai.height;
+
+            // Movimiento pelota
+            ball.x += ball.speedX;
+            ball.y += ball.speedY;
+
+            // Rebote paredes arriba/abajo
+            if (ball.y - ball.radius < 0 || ball.y + ball.radius > canvas.height) {
+                ball.speedY = -ball.speedY;
+                playSound(600, 50);
+            }
+
+            // Colisión con paletas
+            if (
+                ball.x - ball.radius < player.x + player.width &&
+                ball.x + ball.radius > player.x &&
+                ball.y > player.y && ball.y < player.y + player.height
+            ) {
+                ball.speedX = Math.abs(ball.speedX) * 1.06;
+                playSound(800, 60);
+            }
+
+            if (
+                ball.x + ball.radius > ai.x &&
+                ball.x - ball.radius < ai.x + ai.width &&
+                ball.y > ai.y && ball.y < ai.y + ai.height
+            ) {
+                ball.speedX = -Math.abs(ball.speedX) * 1.06;
+                playSound(800, 60);
+            }
+
+            // Puntos
+            if (ball.x < 0) {
+                aiScore++;
+                aiScoreEl.textContent = aiScore;
+                playSound(300, 200);
+                resetBall();
+            }
+            if (ball.x > canvas.width) {
+                playerScore++;
+                playerScoreEl.textContent = playerScore;
+                playSound(900, 150);
+                resetBall();
+            }
+
+            // Victoria
+            if (playerScore >= 5 || aiScore >= 5) {
+                gameRunning = false;
+                messageEl.textContent = playerScore >= 5 ? "¡GANASTE! 🎉" : "LA IA GANÓ";
+                messageEl.style.color = playerScore >= 5 ? "#66ff66" : "#ff6666";
+                messageEl.style.display = "block";
+            }
+        }
+
+        function resetBall() {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            ball.speedX = (Math.random() > 0.5 ? 7 : -7);
+            ball.speedY = (Math.random() - 0.5) * 8;
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Controles
+        window.addEventListener("keydown", e => {
+            keys[e.key] = true;
+            if (e.key === " " && !gameRunning) {
+                startNewGame();
+            }
+        });
+
+        window.addEventListener("keyup", e => {
+            keys[e.key] = false;
+        });
+
+        function startNewGame() {
+            playerScore = 0;
+            aiScore = 0;
+            playerScoreEl.textContent = "0";
+            aiScoreEl.textContent = "0";
+            player.y = canvas.height/2 - paddleHeight/2;
+            ai.y = canvas.height/2 - paddleHeight/2;
+            resetBall();
+            gameRunning = true;
+            messageEl.style.display = "none";
+        }
+
+        // Iniciar
+        messageEl.style.display = "block";
+        gameLoop();
+    </script>
+</body>
+</html>

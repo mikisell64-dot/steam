@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Snake Game</title>
+
+<style>
+*{
+    margin:0;
+    padding:0;
+    box-sizing:border-box;
+    font-family:Arial, sans-serif;
+}
+
+body{
+    background:#111;
+    color:white;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    min-height:100vh;
+}
+
+h1{
+    margin-bottom:10px;
+}
+
+.info{
+    display:flex;
+    gap:20px;
+    margin-bottom:10px;
+    font-size:20px;
+}
+
+canvas{
+    background:#000;
+    border:4px solid #00ff88;
+    box-shadow:0 0 20px #00ff88;
+}
+
+button{
+    margin-top:15px;
+    padding:10px 20px;
+    border:none;
+    background:#00ff88;
+    color:#000;
+    font-weight:bold;
+    cursor:pointer;
+    border-radius:8px;
+}
+
+button:hover{
+    opacity:0.9;
+}
+</style>
+</head>
+<body>
+
+<h1>🐍 Snake Game</h1>
+
+<div class="info">
+    <div>Puntos: <span id="score">0</span></div>
+    <div>Récord: <span id="best">0</span></div>
+</div>
+
+<canvas id="game" width="400" height="400"></canvas>
+
+<button onclick="restartGame()">Reiniciar</button>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const scoreEl = document.getElementById("score");
+const bestEl = document.getElementById("best");
+
+const box = 20;
+const rows = canvas.width / box;
+
+let bestScore = localStorage.getItem("snakeBest") || 0;
+bestEl.textContent = bestScore;
+
+let snake;
+let food;
+let direction;
+let score;
+let gameLoop;
+
+function initGame(){
+    snake = [{x:10*box,y:10*box}];
+    direction = "RIGHT";
+    score = 0;
+    scoreEl.textContent = score;
+
+    food = randomFood();
+
+    clearInterval(gameLoop);
+    gameLoop = setInterval(draw,120);
+}
+
+function randomFood(){
+    return {
+        x: Math.floor(Math.random()*rows)*box,
+        y: Math.floor(Math.random()*rows)*box
+    };
+}
+
+document.addEventListener("keydown", changeDirection);
+
+function changeDirection(e){
+    const key = e.key;
+
+    if((key==="ArrowUp" || key==="w") && direction!=="DOWN")
+        direction="UP";
+
+    if((key==="ArrowDown" || key==="s") && direction!=="UP")
+        direction="DOWN";
+
+    if((key==="ArrowLeft" || key==="a") && direction!=="RIGHT")
+        direction="LEFT";
+
+    if((key==="ArrowRight" || key==="d") && direction!=="LEFT")
+        direction="RIGHT";
+}
+
+function collision(head,array){
+    for(let i=0;i<array.length;i++){
+        if(head.x===array[i].x && head.y===array[i].y){
+            return true;
+        }
+    }
+    return false;
+}
+
+function draw(){
+
+    ctx.fillStyle="#000";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    // Comida
+    ctx.fillStyle="red";
+    ctx.fillRect(food.x,food.y,box,box);
+
+    // Serpiente
+    for(let i=0;i<snake.length;i++){
+        ctx.fillStyle=i===0 ? "#00ff88" : "#00aa55";
+        ctx.fillRect(snake[i].x,snake[i].y,box,box);
+
+        ctx.strokeStyle="#111";
+        ctx.strokeRect(snake[i].x,snake[i].y,box,box);
+    }
+
+    let headX = snake[0].x;
+    let headY = snake[0].y;
+
+    if(direction==="UP") headY -= box;
+    if(direction==="DOWN") headY += box;
+    if(direction==="LEFT") headX -= box;
+    if(direction==="RIGHT") headX += box;
+
+    // Comer comida
+    if(headX===food.x && headY===food.y){
+        score++;
+        scoreEl.textContent = score;
+        food = randomFood();
+
+        if(score > bestScore){
+            bestScore = score;
+            bestEl.textContent = bestScore;
+            localStorage.setItem("snakeBest", bestScore);
+        }
+    }else{
+        snake.pop();
+    }
+
+    const newHead = {
+        x: headX,
+        y: headY
+    };
+
+    // Colisiones
+    if(
+        headX < 0 ||
+        headY < 0 ||
+        headX >= canvas.width ||
+        headY >= canvas.height ||
+        collision(newHead, snake)
+    ){
+        clearInterval(gameLoop);
+
+        setTimeout(()=>{
+            alert("Game Over\nPuntos: " + score);
+            initGame();
+        },100);
+
+        return;
+    }
+
+    snake.unshift(newHead);
+}
+
+function restartGame(){
+    initGame();
+}
+
+initGame();
+</script>
+
+</body>
+</html>
